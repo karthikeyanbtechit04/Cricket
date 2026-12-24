@@ -47,6 +47,10 @@ const envSchema = z.object({
   LLM_API_KEY: z.string().optional(),
   LLM_MODEL: z.string().optional(),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(200).max(15000).default(2500),
+
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
 });
 
 export interface AppConfig {
@@ -76,6 +80,9 @@ export interface AppConfig {
   llmApiKey?: string;
   llmModel: string;
   llmTimeoutMs: number;
+  vapidPublicKey?: string;
+  vapidPrivateKey?: string;
+  vapidSubject: string;
 }
 
 export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AppConfig {
@@ -120,5 +127,8 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AppConfi
     llmApiKey: parsed.LLM_API_KEY?.trim() || undefined,
     llmModel: parsed.LLM_MODEL?.trim() || defaultModel,
     llmTimeoutMs: parsed.LLM_TIMEOUT_MS,
+    vapidPublicKey: parsed.VAPID_PUBLIC_KEY?.trim() || undefined,
+    vapidPrivateKey: parsed.VAPID_PRIVATE_KEY?.trim() || undefined,
+    vapidSubject: parsed.VAPID_SUBJECT?.trim() || 'mailto:admin@krikbuzz.live',
   };
 }

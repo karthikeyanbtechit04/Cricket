@@ -1,0 +1,18 @@
+{
+  "name": "Krikbuzz Live",
+  "short_name": "Krikbuzz",
+  "description": "Ultra-fast live cricket scoreboard, over predictions, fan chat, and verified AI Q&A.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060B11",
+  "theme_color": "#0B131D",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

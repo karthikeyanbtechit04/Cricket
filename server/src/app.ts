@@ -13,7 +13,10 @@ import { createChatRouter } from './routes/chat.js';
 import { createHealthRouter } from './routes/health.js';
 import { createMatchesRouter } from './routes/matches.js';
 import { createPredictionsRouter } from './routes/predictions.js';
+import { createPushRouter } from './routes/push.js';
+import { createSummaryRouter } from './routes/summary.js';
 import type { AdvanceBallHooks } from './services/matchService.js';
+import { createPushService, type PushService } from './services/pushService.js';
 import type { RateLimiter } from './services/rateLimiter.js';
 
 export interface AppDependencies {
@@ -24,6 +27,7 @@ export interface AppDependencies {
   matchHooks?: AdvanceBallHooks;
   llmClient?: LlmClient;
   chatRateLimiter?: RateLimiter;
+  pushService?: PushService;
 }
 
 export function createApp({
@@ -34,8 +38,10 @@ export function createApp({
   matchHooks,
   llmClient = createLlmClient(config),
   chatRateLimiter,
+  pushService,
 }: AppDependencies): Express {
   const app = express();
+  const resolvedPushService = pushService ?? createPushService(pool, config);
 
   app.disable('x-powered-by');
   app.use(cors());
@@ -65,6 +71,8 @@ export function createApp({
     })
   );
   app.use('/api/matches', createAskRouter(pool, llmClient));
+  app.use('/api/matches', createSummaryRouter(pool));
+  app.use('/api/push', createPushRouter(resolvedPushService, config));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found' });
