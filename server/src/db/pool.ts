@@ -7,6 +7,14 @@ export interface DbConnectionOverrides {
 }
 
 export function createPool(config: AppConfig, overrides: DbConnectionOverrides = {}): Pool {
+  const targetHost = config.databaseUrl
+    ? new URL(config.databaseUrl).hostname
+    : config.dbHost;
+  const isLocalHost =
+    targetHost === '127.0.0.1' ||
+    targetHost === 'localhost' ||
+    targetHost === '::1';
+
   const baseOptions: PoolOptions = {
     waitForConnections: true,
     connectionLimit: config.dbConnectionLimit,
@@ -14,6 +22,10 @@ export function createPool(config: AppConfig, overrides: DbConnectionOverrides =
     timezone: 'Z',
     charset: 'utf8mb4',
     multipleStatements: overrides.multipleStatements ?? false,
+    // MySQL 8 uses caching_sha2_password by default; allow RSA key retrieval on local non-TLS connections
+    ...(!config.dbSsl && isLocalHost
+      ? ({ allowPublicKeyRetrieval: true } as Partial<PoolOptions>)
+      : {}),
   };
 
   if (config.dbSsl) {

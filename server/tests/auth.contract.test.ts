@@ -6,7 +6,7 @@ import { loadConfig, type AppConfig } from '../src/config.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { createPool, ensureDatabaseExists } from '../src/db/pool.js';
 import { seedAdminFromConfig } from '../src/db/seedAdmin.js';
-import { createRequireAuth, requireRole } from '../src/middleware/auth.js';
+import { ensureDemoMatch } from '../src/services/matchService.js';
 
 describe('Auth contract tests (MySQL)', () => {
   let config: AppConfig;
@@ -29,13 +29,9 @@ describe('Auth contract tests (MySQL)', () => {
 
     pool = createPool(config, { database: config.testDbName });
     await runMigrations(pool);
+    await ensureDemoMatch(pool, config);
 
     app = createApp({ pool, config });
-    // Test-only probe route to verify server-side admin role enforcement
-    const requireAuth = createRequireAuth(config.jwtSecret);
-    app.get('/__test/admin', requireAuth, requireRole('admin'), (_req, res) => {
-      res.json({ allowed: true });
-    });
   });
 
   beforeEach(async () => {
@@ -150,13 +146,14 @@ describe('Auth contract tests (MySQL)', () => {
     await request(app).get('/api/auth/me').expect(401);
 
     await request(app)
-      .get('/__test/admin')
+      .post('/api/matches/demo/simulate')
       .set('Authorization', `Bearer ${signupRes.body.token}`)
       .expect(403);
 
     await request(app)
-      .get('/__test/admin')
+      .post('/api/matches/demo/simulate')
       .set('Authorization', `Bearer ${adminLoginRes.body.token}`)
+      .send({ count: 1 })
       .expect(200);
   });
 });
