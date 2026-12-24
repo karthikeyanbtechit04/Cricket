@@ -1,5 +1,5 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import type { AppConfig } from '../config.js';
 import type { BallDTO } from '../services/matchService.js';
 
