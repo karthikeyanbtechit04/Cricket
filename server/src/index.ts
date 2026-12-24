@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { createCommentaryWorker } from './ai/commentaryWorker.js';
+import { createLlmClient } from './ai/llmClient.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { runMigrations } from './db/migrate.js';
@@ -38,6 +40,12 @@ async function main(): Promise<void> {
   console.log(`[match] Demo match ready: ${demoMatch.id} (${demoMatch.title})`);
 
   const eventBus = new InMemoryEventBus();
+  const llmClient = createLlmClient(config);
+  const commentaryWorker = createCommentaryWorker({
+    pool,
+    eventBus,
+    llmClient,
+  });
 
   const matchHooks: AdvanceBallHooks = {
     onOverCompleted: async (conn, ctx) => {
@@ -56,6 +64,9 @@ async function main(): Promise<void> {
         leaderboard,
       });
     },
+    onBallCommitted: (ball) => {
+      commentaryWorker.schedule(ball);
+    },
   };
 
   let getOnlineCount = (_matchId: string) => 0;
@@ -65,6 +76,7 @@ async function main(): Promise<void> {
     eventBus,
     getOnlineCount: (matchId) => getOnlineCount(matchId),
     matchHooks,
+    llmClient,
   });
 
   const server = http.createServer(app);

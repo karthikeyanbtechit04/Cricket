@@ -5,6 +5,7 @@ import { createLlmClient, type LlmClient } from './ai/llmClient.js';
 import type { AppConfig } from './config.js';
 import { errorHandler } from './middleware/errors.js';
 import { InMemoryEventBus, type EventBus } from './realtime/eventBus.js';
+import { createAskRouter } from './routes/ask.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
 import { createHealthRouter } from './routes/health.js';
@@ -61,6 +62,7 @@ export function createApp({
       llmClient,
     })
   );
+  app.use('/api/matches', createAskRouter(pool, llmClient));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found' });
