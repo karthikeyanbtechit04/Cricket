@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'krikbuzz-static-v1';
-const API_CACHE = 'krikbuzz-api-v1';
+const STATIC_CACHE = 'krikbuzz-static-v2';
+const API_CACHE = 'krikbuzz-api-v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -29,8 +29,28 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.pathname.startsWith('/ws')) return;
 
-  // Network-first for match scorecard API so offline fans see the last cached score
-  if (url.pathname === '/api/matches' || /^\/api\/matches\/[^/]+(\/balls|\/summary)?$/.test(url.pathname)) {
+  // Network-first for HTML navigations so UI updates always appear immediately
+  if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match('/index.html').then((c) => c || Response.error()))
+    );
+    return;
+  }
+
+  // Network-first for scorecard APIs so offline fans still see cached score
+  if (
+    url.pathname === '/api/matches' ||
+    url.pathname === '/api/live-matches' ||
+    /^\/api\/matches\/[^/]+(\/balls|\/summary)?$/.test(url.pathname)
+  ) {
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -45,23 +65,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip caching other API calls (auth, chat, predictions)
   if (url.pathname.startsWith('/api/')) return;
 
-  // Stale-while-revalidate for static assets & app shell
+  // Network-first for JS/CSS bundles too so fresh builds aren't stuck behind stale cache
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok && url.origin === self.location.origin) {
-            const copy = response.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => cached || caches.match('/index.html'));
-      return cached || network;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response.ok && url.origin === self.location.origin) {
+          const copy = response.clone();
+          caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      })
+      .catch(() => caches.match(request).then((cached) => cached || Response.error()))
   );
 });
 
