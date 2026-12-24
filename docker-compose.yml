@@ -1,0 +1,79 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: krikbuzz_live
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app1:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: rootpassword
+      DB_NAME: krikbuzz_live
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: replace-me-in-production-with-a-32-char-secret
+      ADMIN_EMAIL: admin@krikbuzz.live
+      ADMIN_PASSWORD: change-this-admin-password
+      DEMO_OVERS_PER_INNINGS: 5
+      DEMO_BALL_INTERVAL_MS: 2500
+      ENABLE_SIMULATOR: "true"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Second instance demonstrates Redis pub/sub + single leader-elected simulator
+  app2:
+    build: .
+    ports:
+      - "3001:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: rootpassword
+      DB_NAME: krikbuzz_live
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: replace-me-in-production-with-a-32-char-secret
+      ADMIN_EMAIL: admin@krikbuzz.live
+      ADMIN_PASSWORD: change-this-admin-password
+      DEMO_OVERS_PER_INNINGS: 5
+      DEMO_BALL_INTERVAL_MS: 2500
+      ENABLE_SIMULATOR: "true"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
