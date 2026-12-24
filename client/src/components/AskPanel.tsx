@@ -123,7 +123,7 @@ export function AskPanel({ matchId }: AskPanelProps) {
   return (
     <section
       aria-label="Ask the match"
-      className="rounded-2xl border border-pitch-700/80 bg-pitch-900 p-4 space-y-3"
+      className="glass-panel rounded-3xl border border-pitch-700/80 p-4 sm:p-5 space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">

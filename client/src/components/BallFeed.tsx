@@ -29,7 +29,7 @@ export function BallFeed({ balls, currentLoopId }: BallFeedProps) {
   return (
     <section
       aria-label="Ball by ball commentary"
-      className="rounded-2xl border border-pitch-700/80 bg-pitch-900 overflow-hidden"
+      className="glass-panel rounded-3xl border border-pitch-700/80 overflow-hidden"
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-pitch-700/70">
         <h2 className="text-sm font-semibold text-white">Ball-by-Ball Feed</h2>

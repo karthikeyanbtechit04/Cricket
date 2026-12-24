@@ -46,9 +46,10 @@ export function Scoreboard({ match, balls, onlineCount, summary }: ScoreboardPro
 
   return (
     <section
+      id="live-scoreboard"
       aria-label="Live scoreboard"
       aria-live="polite"
-      className="relative overflow-hidden rounded-2xl border border-pitch-700/90 bg-gradient-to-br from-pitch-850 via-pitch-900 to-[#08121B] p-4 sm:p-5 shadow-xl shadow-black/40"
+      className="glass-panel relative overflow-hidden rounded-3xl border border-pitch-700/90 p-4 sm:p-5"
     >
       {/* Subtle stadium floodlight glow */}
       <div

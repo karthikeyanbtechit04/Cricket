@@ -17,10 +17,11 @@ import { AuthModal } from './components/AuthModal';
 import { BallFeed } from './components/BallFeed';
 import { ChatPanel } from './components/ChatPanel';
 import { LiveMatchesStrip } from './components/LiveMatchesStrip';
+import { MatchDetailsModal } from './components/MatchDetailsModal';
 import { PredictionPanel } from './components/PredictionPanel';
 import { Scoreboard } from './components/Scoreboard';
 import { useMatchSocket } from './hooks/useMatchSocket';
-import type { AuthUser, InningsSummaryDTO } from './types';
+import type { AuthUser, ExternalLiveMatch, InningsSummaryDTO } from './types';
 
 const MATCH_ID = 'demo';
 const TOKEN_KEY = 'krikbuzz_auth_token_v1';
@@ -46,6 +47,7 @@ export function App() {
   const [simBusy, setSimBusy] = useState(false);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [fetchedSummary, setFetchedSummary] = useState<InningsSummaryDTO | null>(null);
+  const [selectedLiveMatch, setSelectedLiveMatch] = useState<ExternalLiveMatch | null>(null);
 
   const {
     match,
@@ -163,9 +165,9 @@ export function App() {
     );
 
   return (
-    <div className="min-h-screen bg-pitch-950 text-slate-100 pb-20 lg:pb-8">
+    <div className="min-h-screen text-slate-100 pb-20 lg:pb-10">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-pitch-800 bg-pitch-950/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-pitch-700/70 bg-pitch-950/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
           <div className="flex items-center gap-2 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-turf-500 to-emerald-700 font-black text-pitch-950 shadow-lg shadow-turf-500/20">
@@ -281,7 +283,7 @@ export function App() {
         )}
 
         {/* Match Types & Real-Time API Scores */}
-        <LiveMatchesStrip demoMatch={match} />
+        <LiveMatchesStrip demoMatch={match} onSelectMatch={setSelectedLiveMatch} />
 
         {/* Desktop 3-column grid / Mobile tabbed layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -361,6 +363,10 @@ export function App() {
       </nav>
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuth={handleAuth} />
+      <MatchDetailsModal
+        match={selectedLiveMatch}
+        onClose={() => setSelectedLiveMatch(null)}
+      />
     </div>
   );
 }

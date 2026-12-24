@@ -127,6 +127,12 @@ export interface ParsedInningsScore {
   runRate: number;
 }
 
+export interface VideoLink {
+  label: string;
+  url: string;
+  kind: 'stream' | 'official' | 'highlights';
+}
+
 export interface ExternalLiveMatch {
   id: string;
   name: string;
@@ -136,6 +142,7 @@ export interface ExternalLiveMatch {
   venue: string;
   dateTimeGMT: string | null;
   isLive: boolean;
+  isUpcoming: boolean;
   matchStarted: boolean;
   matchEnded: boolean;
   teams: string[];
@@ -146,7 +153,18 @@ export interface ExternalLiveMatch {
   requiredRuns: number | null;
   ballsRemaining: number | null;
   requiredRunRate: number | null;
+  videoLinks: VideoLink[];
   source: 'cricapi';
+}
+
+export interface ExternalMatchDetails extends ExternalLiveMatch {
+  tossWinner: string | null;
+  tossChoice: string | null;
+  matchWinner: string | null;
+  bbbEnabled: boolean;
+  hasSquad: boolean;
+  detailSource: 'match_info' | 'cached_list';
+  detailError: string | null;
 }
 
 export interface LiveMatchesSnapshot {
@@ -159,6 +177,7 @@ export interface LiveMatchesSnapshot {
   counts: {
     all: number;
     live: number;
+    upcoming: number;
     t20: number;
     odi: number;
     test: number;

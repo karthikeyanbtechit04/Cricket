@@ -132,7 +132,7 @@ export function PredictionPanel({
     <div className="space-y-4">
       <section
         aria-label="Over predictions"
-        className="rounded-2xl border border-pitch-700/80 bg-pitch-900 p-4"
+        className="glass-panel rounded-3xl border border-pitch-700/80 p-4 sm:p-5"
       >
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
@@ -284,7 +284,7 @@ export function PredictionPanel({
       {/* Live Leaderboard */}
       <section
         aria-label="Prediction leaderboard"
-        className="rounded-2xl border border-pitch-700/80 bg-pitch-900 p-4"
+        className="glass-panel rounded-3xl border border-pitch-700/80 p-4 sm:p-5"
       >
         <div className="flex items-center gap-2 mb-3">
           <Trophy className="h-4 w-4 text-amber-400" aria-hidden="true" />

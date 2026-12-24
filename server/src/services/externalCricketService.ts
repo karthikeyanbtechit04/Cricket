@@ -10,6 +10,12 @@ export interface ParsedInningsScore {
   runRate: number;
 }
 
+export interface VideoLink {
+  label: string;
+  url: string;
+  kind: 'stream' | 'official' | 'highlights';
+}
+
 export interface ExternalLiveMatch {
   id: string;
   name: string;
@@ -19,6 +25,7 @@ export interface ExternalLiveMatch {
   venue: string;
   dateTimeGMT: string | null;
   isLive: boolean;
+  isUpcoming: boolean;
   matchStarted: boolean;
   matchEnded: boolean;
   teams: string[];
@@ -29,7 +36,18 @@ export interface ExternalLiveMatch {
   requiredRuns: number | null;
   ballsRemaining: number | null;
   requiredRunRate: number | null;
+  videoLinks: VideoLink[];
   source: 'cricapi';
+}
+
+export interface ExternalMatchDetails extends ExternalLiveMatch {
+  tossWinner: string | null;
+  tossChoice: string | null;
+  matchWinner: string | null;
+  bbbEnabled: boolean;
+  hasSquad: boolean;
+  detailSource: 'match_info' | 'cached_list';
+  detailError: string | null;
 }
 
 export interface LiveMatchesSnapshot {
@@ -42,6 +60,7 @@ export interface LiveMatchesSnapshot {
   counts: {
     all: number;
     live: number;
+    upcoming: number;
     t20: number;
     odi: number;
     test: number;
@@ -67,6 +86,11 @@ interface RawCricApiMatch {
   score?: RawCricApiScore[];
   matchStarted?: boolean;
   matchEnded?: boolean;
+  tossWinner?: string;
+  tossChoice?: string;
+  matchWinner?: string;
+  bbbEnabled?: boolean;
+  hasSquad?: boolean;
 }
 
 /**
@@ -120,6 +144,56 @@ function fallbackShortName(name: string): string {
   return name.slice(0, 3).toUpperCase();
 }
 
+export function buildOfficialVideoLinks(matchName: string): VideoLink[] {
+  const lower = matchName.toLowerCase();
+  const query = encodeURIComponent(`${matchName} live cricket`);
+  const links: VideoLink[] = [
+    {
+      label: 'YouTube Live',
+      url: `https://www.youtube.com/results?search_query=${query}&sp=EgJAAQ%253D%253D`,
+      kind: 'stream',
+    },
+  ];
+
+  if (
+    lower.includes('vijay hazare') ||
+    lower.includes('ranji') ||
+    lower.includes('syed mushtaq') ||
+    lower.includes('india') ||
+    lower.includes('bcci')
+  ) {
+    links.push({
+      label: 'JioHotstar',
+      url: 'https://www.hotstar.com/in/sports/cricket',
+      kind: 'official',
+    });
+    links.push({
+      label: 'BCCI.tv',
+      url: 'https://www.bcci.tv/',
+      kind: 'official',
+    });
+  } else {
+    links.push({
+      label: 'JioHotstar',
+      url: 'https://www.hotstar.com/in/sports/cricket',
+      kind: 'official',
+    });
+    links.push({
+      label: 'FanCode',
+      url: 'https://www.fancode.com/cricket',
+      kind: 'official',
+    });
+  }
+
+  links.push({
+    label: 'Match Highlights',
+    url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${matchName} highlights`)}`,
+    kind: 'highlights',
+  });
+
+  return links;
+}
+
 export function normalizeCricApiMatch(raw: RawCricApiMatch): ExternalLiveMatch | null {
   if (!raw.id || !raw.name) return null;
 
@@ -153,6 +227,7 @@ export function normalizeCricApiMatch(raw: RawCricApiMatch): ExternalLiveMatch |
   const matchStarted = Boolean(raw.matchStarted);
   const matchEnded = Boolean(raw.matchEnded);
   const isLive = matchStarted && !matchEnded;
+  const isUpcoming = !matchStarted && !matchEnded;
 
   // Compute chase target / required run rate for limited-overs 2nd innings
   let targetRuns: number | null = null;
@@ -175,10 +250,11 @@ export function normalizeCricApiMatch(raw: RawCricApiMatch): ExternalLiveMatch |
     name: String(raw.name),
     matchType,
     matchTypeLabel: matchTypeLabel(raw.matchType, matchType),
-    status: String(raw.status ?? (isLive ? 'Match in progress' : 'Scheduled')),
+    status: String(raw.status ?? (isLive ? 'Match in progress' : isUpcoming ? 'Upcoming match' : 'Completed')),
     venue: String(raw.venue ?? ''),
     dateTimeGMT: raw.dateTimeGMT ?? null,
     isLive,
+    isUpcoming,
     matchStarted,
     matchEnded,
     teams,
@@ -189,6 +265,7 @@ export function normalizeCricApiMatch(raw: RawCricApiMatch): ExternalLiveMatch |
     requiredRuns,
     ballsRemaining,
     requiredRunRate,
+    videoLinks: buildOfficialVideoLinks(String(raw.name)),
     source: 'cricapi',
   };
 }
@@ -197,6 +274,7 @@ function buildCounts(matches: ExternalLiveMatch[]) {
   return {
     all: matches.length,
     live: matches.filter((m) => m.isLive).length,
+    upcoming: matches.filter((m) => m.isUpcoming).length,
     t20: matches.filter((m) => m.matchType === 't20').length,
     odi: matches.filter((m) => m.matchType === 'odi').length,
     test: matches.filter((m) => m.matchType === 'test').length,
@@ -206,6 +284,7 @@ function buildCounts(matches: ExternalLiveMatch[]) {
 export interface ExternalCricketService {
   readonly isConfigured: boolean;
   getSnapshot(filter?: string, forceRefresh?: boolean): Promise<LiveMatchesSnapshot>;
+  getMatchDetails(matchId: string): Promise<ExternalMatchDetails | null>;
 }
 
 export function createExternalCricketService(options: {
@@ -214,14 +293,63 @@ export function createExternalCricketService(options: {
 }): ExternalCricketService {
   const apiKey = options.apiKey?.trim() || undefined;
   const pollMs = Math.max(15_000, options.pollMs ?? 60_000);
+  const upcomingPollMs = Math.max(300_000, pollMs * 5); // Future matches rarely change; refresh every 5+ min
   const manualCooldownMs = 15_000;
+  const detailCacheMs = 60_000;
 
-  let cachedMatches: ExternalLiveMatch[] = [];
-  let lastFetchedAt = 0;
+  let cachedLive: ExternalLiveMatch[] = [];
+  let cachedUpcoming: ExternalLiveMatch[] = [];
+  let lastLiveFetchedAt = 0;
+  let lastUpcomingFetchedAt = 0;
   let lastError: string | null = null;
   let inflight: Promise<void> | null = null;
 
-  async function refreshFromApi(): Promise<void> {
+  const detailCache = new Map<string, { at: number; data: ExternalMatchDetails }>();
+
+  async function fetchCricApiList(endpoint: 'currentMatches' | 'matches'): Promise<RawCricApiMatch[]> {
+    if (!apiKey) return [];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const url = `https://api.cricapi.com/v1/${endpoint}?apikey=${encodeURIComponent(
+        apiKey
+      )}&offset=0`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) {
+        throw new Error(`Cricket API (${endpoint}) returned HTTP ${res.status}`);
+      }
+      const json = (await res.json()) as {
+        status?: string;
+        reason?: string;
+        data?: RawCricApiMatch[];
+      };
+      if (json.status !== 'success') {
+        throw new Error(json.reason || `Cricket API (${endpoint}) returned non-success status`);
+      }
+      return Array.isArray(json.data) ? json.data : [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function getMergedLiveAndUpcoming(): ExternalLiveMatch[] {
+    const byId = new Map<string, ExternalLiveMatch>();
+    for (const m of cachedLive) {
+      if (m.isLive || m.isUpcoming) byId.set(m.id, m);
+    }
+    for (const m of cachedUpcoming) {
+      if (!byId.has(m.id) && m.isUpcoming) byId.set(m.id, m);
+    }
+
+    return Array.from(byId.values()).sort((a, b) => {
+      if (a.isLive !== b.isLive) return Number(b.isLive) - Number(a.isLive);
+      const tA = a.dateTimeGMT ? Date.parse(a.dateTimeGMT) : Number.MAX_SAFE_INTEGER;
+      const tB = b.dateTimeGMT ? Date.parse(b.dateTimeGMT) : Number.MAX_SAFE_INTEGER;
+      return tA - tB;
+    });
+  }
+
+  async function refreshLists(includeUpcoming: boolean): Promise<void> {
     if (!apiKey) return;
     if (inflight) {
       await inflight;
@@ -229,40 +357,38 @@ export function createExternalCricketService(options: {
     }
 
     inflight = (async () => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
       try {
-        const url = `https://api.cricapi.com/v1/currentMatches?apikey=${encodeURIComponent(
-          apiKey
-        )}&offset=0`;
-        const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) {
-          throw new Error(`Cricket API returned HTTP ${res.status}`);
-        }
-        const json = (await res.json()) as {
-          status?: string;
-          reason?: string;
-          data?: RawCricApiMatch[];
-        };
-        if (json.status !== 'success') {
-          throw new Error(json.reason || 'Cricket API returned non-success status');
-        }
-
-        const normalized = (Array.isArray(json.data) ? json.data : [])
+        const liveRaw = await fetchCricApiList('currentMatches');
+        cachedLive = liveRaw
           .map(normalizeCricApiMatch)
-          .filter((m): m is ExternalLiveMatch => m !== null)
-          // Prioritize live matches first, then most recently started
-          .sort((a, b) => Number(b.isLive) - Number(a.isLive));
-
-        cachedMatches = normalized;
-        lastFetchedAt = Date.now();
+          .filter((m): m is ExternalLiveMatch => m !== null && !m.matchEnded);
+        lastLiveFetchedAt = Date.now();
         lastError = null;
       } catch (err) {
         lastError = err instanceof Error ? err.message : 'Failed to fetch live cricket scores';
-      } finally {
-        clearTimeout(timer);
-        inflight = null;
       }
+
+      if (includeUpcoming) {
+        try {
+          const upRaw = await fetchCricApiList('matches');
+          const now = Date.now() - 2 * 60 * 60 * 1000; // ignore matches long past
+          cachedUpcoming = upRaw
+            .map(normalizeCricApiMatch)
+            .filter((m): m is ExternalLiveMatch => {
+              if (!m || !m.isUpcoming) return false;
+              if (!m.dateTimeGMT) return true;
+              const ts = Date.parse(m.dateTimeGMT);
+              return Number.isNaN(ts) || ts >= now;
+            });
+          lastUpcomingFetchedAt = Date.now();
+        } catch (err) {
+          if (!lastError) {
+            lastError = err instanceof Error ? err.message : 'Failed to fetch upcoming matches';
+          }
+        }
+      }
+
+      inflight = null;
     })();
 
     await inflight;
@@ -280,23 +406,31 @@ export function createExternalCricketService(options: {
           stale: false,
           error: null,
           matches: [],
-          counts: { all: 0, live: 0, t20: 0, odi: 0, test: 0 },
+          counts: { all: 0, live: 0, upcoming: 0, t20: 0, odi: 0, test: 0 },
         };
       }
 
-      const ageMs = Date.now() - lastFetchedAt;
-      const shouldFetch =
-        lastFetchedAt === 0 ||
-        ageMs >= pollMs ||
-        (forceRefresh && ageMs >= manualCooldownMs);
+      const now = Date.now();
+      const liveAge = now - lastLiveFetchedAt;
+      const upcomingAge = now - lastUpcomingFetchedAt;
+      const shouldFetchLive =
+        lastLiveFetchedAt === 0 ||
+        liveAge >= pollMs ||
+        (forceRefresh && liveAge >= manualCooldownMs);
+      const shouldFetchUpcoming =
+        lastUpcomingFetchedAt === 0 ||
+        upcomingAge >= upcomingPollMs ||
+        (forceRefresh && upcomingAge >= manualCooldownMs);
 
-      if (shouldFetch) {
-        await refreshFromApi();
+      if (shouldFetchLive || shouldFetchUpcoming) {
+        await refreshLists(shouldFetchUpcoming);
       }
 
+      const merged = getMergedLiveAndUpcoming();
       const normalizedFilter = filter.toLowerCase().trim();
-      const filtered = cachedMatches.filter((m) => {
+      const filtered = merged.filter((m) => {
         if (normalizedFilter === 'live') return m.isLive;
+        if (normalizedFilter === 'upcoming') return m.isUpcoming;
         if (normalizedFilter === 't20') return m.matchType === 't20';
         if (normalizedFilter === 'odi') return m.matchType === 'odi';
         if (normalizedFilter === 'test') return m.matchType === 'test';
@@ -306,12 +440,75 @@ export function createExternalCricketService(options: {
       return {
         configured: true,
         provider: 'cricapi',
-        lastUpdated: lastFetchedAt > 0 ? new Date(lastFetchedAt).toISOString() : null,
-        stale: lastError !== null && cachedMatches.length > 0,
+        lastUpdated: lastLiveFetchedAt > 0 ? new Date(lastLiveFetchedAt).toISOString() : null,
+        stale: lastError !== null && merged.length > 0,
         error: lastError,
         matches: filtered,
-        counts: buildCounts(cachedMatches),
+        counts: buildCounts(merged),
       };
+    },
+
+    async getMatchDetails(matchId: string): Promise<ExternalMatchDetails | null> {
+      const cached = detailCache.get(matchId);
+      if (cached && Date.now() - cached.at < detailCacheMs) {
+        return cached.data;
+      }
+
+      const fromList = getMergedLiveAndUpcoming().find((m) => m.id === matchId) ?? null;
+
+      if (!apiKey) {
+        return null;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const url = `https://api.cricapi.com/v1/match_info?apikey=${encodeURIComponent(
+          apiKey
+        )}&id=${encodeURIComponent(matchId)}`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) {
+          throw new Error(`Cricket API (match_info) returned HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as {
+          status?: string;
+          reason?: string;
+          data?: RawCricApiMatch;
+        };
+        if (json.status !== 'success' || !json.data) {
+          throw new Error(json.reason || 'Match details unavailable');
+        }
+
+        const base = normalizeCricApiMatch(json.data);
+        if (!base) throw new Error('Invalid match details payload');
+
+        const details: ExternalMatchDetails = {
+          ...base,
+          tossWinner: json.data.tossWinner ?? null,
+          tossChoice: json.data.tossChoice ?? null,
+          matchWinner: json.data.matchWinner ?? null,
+          bbbEnabled: Boolean(json.data.bbbEnabled),
+          hasSquad: Boolean(json.data.hasSquad),
+          detailSource: 'match_info',
+          detailError: null,
+        };
+        detailCache.set(matchId, { at: Date.now(), data: details });
+        return details;
+      } catch (err) {
+        if (!fromList) return null;
+        return {
+          ...fromList,
+          tossWinner: null,
+          tossChoice: null,
+          matchWinner: null,
+          bbbEnabled: false,
+          hasSquad: false,
+          detailSource: 'cached_list',
+          detailError: err instanceof Error ? err.message : 'Unable to fetch extra details',
+        };
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

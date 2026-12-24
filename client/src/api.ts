@@ -2,6 +2,7 @@ import type {
   AuthUser,
   BallDTO,
   ChatMessageDTO,
+  ExternalMatchDetails,
   InningsSummaryDTO,
   LeaderboardEntry,
   LiveMatchesSnapshot,
@@ -134,5 +135,10 @@ export const api = {
     requestJson<LiveMatchesSnapshot>(
       `/api/live-matches/refresh?type=${encodeURIComponent(type)}`,
       { method: 'POST' }
+    ),
+
+  liveMatchDetails: (matchId: string) =>
+    requestJson<{ match: ExternalMatchDetails }>(
+      `/api/live-matches/${encodeURIComponent(matchId)}`
     ),
 };
