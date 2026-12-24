@@ -16,6 +16,7 @@ import { AskPanel } from './components/AskPanel';
 import { AuthModal } from './components/AuthModal';
 import { BallFeed } from './components/BallFeed';
 import { ChatPanel } from './components/ChatPanel';
+import { LiveMatchesStrip } from './components/LiveMatchesStrip';
 import { PredictionPanel } from './components/PredictionPanel';
 import { Scoreboard } from './components/Scoreboard';
 import { useMatchSocket } from './hooks/useMatchSocket';
@@ -72,15 +73,18 @@ export function App() {
   }, [token]);
 
   useEffect(() => {
+    setFetchedSummary(null);
     api
       .summaries(MATCH_ID)
       .then((res) => {
         if (res.summaries.length > 0) {
           setFetchedSummary(res.summaries[res.summaries.length - 1]);
+        } else {
+          setFetchedSummary(null);
         }
       })
       .catch(() => {
-        // Summary endpoint is optional when no innings finished yet
+        setFetchedSummary(null);
       });
   }, [match?.currentLoopId, match?.currentInnings]);
 
@@ -275,6 +279,9 @@ export function App() {
             </div>
           </div>
         )}
+
+        {/* Match Types & Real-Time API Scores */}
+        <LiveMatchesStrip demoMatch={match} />
 
         {/* Desktop 3-column grid / Mobile tabbed layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

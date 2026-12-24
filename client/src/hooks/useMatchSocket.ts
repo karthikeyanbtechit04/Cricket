@@ -126,8 +126,11 @@ export function useMatchSocket(matchId: string): UseMatchSocketResult {
                     teamScore: 0,
                     teamWickets: 0,
                     runRate: 0,
+                    battingTeam: prev.teamA,
+                    bowlingTeam: prev.teamB,
                     targetRuns: null,
                     status: 'live',
+                    statusText: `${prev.teamA} batting — Loop #${Number(msg.loopNumber)}`,
                   }
                 : prev
             );
@@ -173,6 +176,16 @@ export function useMatchSocket(matchId: string): UseMatchSocketResult {
                   prev.targetRuns !== null &&
                   ball.teamScore >= prev.targetRuns);
 
+              let nextStatusText = `${ball.battingTeam} ${ball.teamScore}/${ball.teamWickets} (${ball.overs})`;
+              if (ball.innings === 2 && prev.targetRuns !== null) {
+                const need = Math.max(0, prev.targetRuns - ball.teamScore);
+                const ballsLeft = Math.max(0, maxLegal - ball.legalBalls);
+                nextStatusText =
+                  ball.teamScore >= prev.targetRuns
+                    ? `${ball.battingTeam} won by ${Math.max(0, 10 - ball.teamWickets)} wickets`
+                    : `${ball.battingTeam} need ${need} from ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}`;
+              }
+
               const nextMatch: MatchSummary =
                 innEnded && ball.innings === 1
                   ? {
@@ -205,6 +218,7 @@ export function useMatchSocket(matchId: string): UseMatchSocketResult {
                       bowlingTeam: ball.bowlingTeam,
                       lastSeq: ball.seq,
                       status: innEnded && ball.innings === 2 ? 'completed' : 'live',
+                      statusText: nextStatusText,
                     };
 
               try {

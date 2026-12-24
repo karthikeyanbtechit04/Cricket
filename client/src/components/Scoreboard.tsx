@@ -95,6 +95,9 @@ export function Scoreboard({ match, balls, onlineCount, summary }: ScoreboardPro
             <span className="text-lg font-semibold text-slate-300 tabular-nums">
               ({match.overs})
             </span>
+            <span className="text-xs font-medium text-slate-400 tabular-nums">
+              {match.legalBalls}/{match.oversPerInnings * 6} balls
+            </span>
           </div>
         </div>
 
@@ -103,11 +106,17 @@ export function Scoreboard({ match, balls, onlineCount, summary }: ScoreboardPro
           <div className="text-xl sm:text-2xl font-bold text-amber-400 tabular-nums">
             {match.runRate.toFixed(2)}
           </div>
-          {match.targetRuns !== null && match.currentInnings === 2 && (
-            <div className="text-[11px] text-emerald-300 tabular-nums mt-0.5">
-              Target {match.targetRuns}
-            </div>
-          )}
+          {match.targetRuns !== null && match.currentInnings === 2 && (() => {
+            const need = Math.max(0, match.targetRuns - match.teamScore);
+            const left = Math.max(0, match.oversPerInnings * 6 - match.legalBalls);
+            const rrr = left > 0 && need > 0 ? ((need * 6) / left).toFixed(2) : null;
+            return (
+              <div className="text-[11px] text-emerald-300 tabular-nums mt-0.5">
+                Target {match.targetRuns}
+                {rrr ? ` · RRR ${rrr}` : ''}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

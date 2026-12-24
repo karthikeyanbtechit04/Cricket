@@ -114,3 +114,53 @@ export interface InningsSummaryDTO {
   highlights: string[];
   source: 'ai' | 'template';
 }
+
+export type ExternalMatchType = 't20' | 'odi' | 'test' | 'other';
+
+export interface ParsedInningsScore {
+  inning: string;
+  runs: number;
+  wickets: number;
+  overs: number;
+  oversText: string;
+  legalBalls: number;
+  runRate: number;
+}
+
+export interface ExternalLiveMatch {
+  id: string;
+  name: string;
+  matchType: ExternalMatchType;
+  matchTypeLabel: string;
+  status: string;
+  venue: string;
+  dateTimeGMT: string | null;
+  isLive: boolean;
+  matchStarted: boolean;
+  matchEnded: boolean;
+  teams: string[];
+  teamShorts: string[];
+  scores: ParsedInningsScore[];
+  latestScore: ParsedInningsScore | null;
+  targetRuns: number | null;
+  requiredRuns: number | null;
+  ballsRemaining: number | null;
+  requiredRunRate: number | null;
+  source: 'cricapi';
+}
+
+export interface LiveMatchesSnapshot {
+  configured: boolean;
+  provider: 'cricapi';
+  lastUpdated: string | null;
+  stale: boolean;
+  error: string | null;
+  matches: ExternalLiveMatch[];
+  counts: {
+    all: number;
+    live: number;
+    t20: number;
+    odi: number;
+    test: number;
+  };
+}

@@ -51,6 +51,10 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
+
+  // External live cricket API (CricketData.org / CricAPI free tier)
+  CRICKET_API_KEY: z.string().optional(),
+  CRICKET_API_POLL_MS: z.coerce.number().int().min(15000).max(600000).default(60000),
 });
 
 export interface AppConfig {
@@ -83,6 +87,8 @@ export interface AppConfig {
   vapidPublicKey?: string;
   vapidPrivateKey?: string;
   vapidSubject: string;
+  cricketApiKey?: string;
+  cricketApiPollMs: number;
 }
 
 export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AppConfig {
@@ -130,5 +136,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AppConfi
     vapidPublicKey: parsed.VAPID_PUBLIC_KEY?.trim() || undefined,
     vapidPrivateKey: parsed.VAPID_PRIVATE_KEY?.trim() || undefined,
     vapidSubject: parsed.VAPID_SUBJECT?.trim() || 'mailto:admin@krikbuzz.live',
+    cricketApiKey: parsed.CRICKET_API_KEY?.trim() || undefined,
+    cricketApiPollMs: parsed.CRICKET_API_POLL_MS,
   };
 }

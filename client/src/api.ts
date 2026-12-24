@@ -4,6 +4,7 @@ import type {
   ChatMessageDTO,
   InningsSummaryDTO,
   LeaderboardEntry,
+  LiveMatchesSnapshot,
   MatchSummary,
   PredictionBucket,
   PredictionRecord,
@@ -122,5 +123,16 @@ export const api = {
       '/api/push/subscribe',
       { method: 'POST', body: JSON.stringify({ matchId, subscription }) },
       token
+    ),
+
+  liveMatches: (type = 'all') =>
+    requestJson<LiveMatchesSnapshot>(
+      `/api/live-matches?type=${encodeURIComponent(type)}`
+    ),
+
+  refreshLiveMatches: (type = 'all') =>
+    requestJson<LiveMatchesSnapshot>(
+      `/api/live-matches/refresh?type=${encodeURIComponent(type)}`,
+      { method: 'POST' }
     ),
 };

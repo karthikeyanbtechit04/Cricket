@@ -11,10 +11,15 @@ import { createAskRouter } from './routes/ask.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
 import { createHealthRouter } from './routes/health.js';
+import { createLiveMatchesRouter } from './routes/liveMatches.js';
 import { createMatchesRouter } from './routes/matches.js';
 import { createPredictionsRouter } from './routes/predictions.js';
 import { createPushRouter } from './routes/push.js';
 import { createSummaryRouter } from './routes/summary.js';
+import {
+  createExternalCricketService,
+  type ExternalCricketService,
+} from './services/externalCricketService.js';
 import type { AdvanceBallHooks } from './services/matchService.js';
 import { createPushService, type PushService } from './services/pushService.js';
 import type { RateLimiter } from './services/rateLimiter.js';
@@ -28,6 +33,7 @@ export interface AppDependencies {
   llmClient?: LlmClient;
   chatRateLimiter?: RateLimiter;
   pushService?: PushService;
+  externalCricketService?: ExternalCricketService;
 }
 
 export function createApp({
@@ -39,9 +45,16 @@ export function createApp({
   llmClient = createLlmClient(config),
   chatRateLimiter,
   pushService,
+  externalCricketService,
 }: AppDependencies): Express {
   const app = express();
   const resolvedPushService = pushService ?? createPushService(pool, config);
+  const resolvedExternalCricket =
+    externalCricketService ??
+    createExternalCricketService({
+      apiKey: config.cricketApiKey,
+      pollMs: config.cricketApiPollMs,
+    });
 
   app.disable('x-powered-by');
   app.use(cors());
@@ -49,6 +62,7 @@ export function createApp({
 
   app.use('/api', createHealthRouter());
   app.use('/api/auth', createAuthRouter(pool, config));
+  app.use('/api/live-matches', createLiveMatchesRouter(resolvedExternalCricket));
   app.use(
     '/api/matches',
     createMatchesRouter({
