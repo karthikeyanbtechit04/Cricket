@@ -14,7 +14,13 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const WebSocket = require('../server/node_modules/ws');
+const WebSocket = (() => {
+  try {
+    return require('ws');
+  } catch {
+    return require('../server/node_modules/ws');
+  }
+})();
 
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:3000').replace(/\/$/, '');
 const WS_URL = BASE_URL.replace(/^http/, 'ws');
@@ -216,11 +222,16 @@ async function main() {
   for (const c of reconnected) {
     assert(c.duplicates === 0, `Reconnected ${c.id} received ${c.duplicates} duplicates`);
     assert(c.outOfOrder === 0, `Reconnected ${c.id} received ${c.outOfOrder} out-of-order balls`);
-    assert(
-      c.seqs.length === missedExpected.length &&
-        missedExpected.every((s, idx) => c.seqs[idx] === s),
-      `Reconnected ${c.id} replay mismatch: got [${c.seqs}], expected [${missedExpected}]`
-    );
+    // Every missed ball must be present in strict consecutive order (extra live simulator ticks allowed at tail)
+    for (const seq of missedExpected) {
+      assert(c.seen.has(seq), `Reconnected ${c.id} missed replayed seq ${seq}`);
+    }
+    for (let i = 1; i < c.seqs.length; i++) {
+      assert(
+        c.seqs[i] === c.seqs[i - 1] + 1,
+        `Reconnected ${c.id} has gap between ${c.seqs[i - 1]} and ${c.seqs[i]}`
+      );
+    }
   }
 
   const maxLat = allLatencies.length ? Math.max(...allLatencies) : 0;
