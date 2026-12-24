@@ -6,7 +6,11 @@ import { createPool, ensureDatabaseExists } from './db/pool.js';
 import { seedAdminFromConfig } from './db/seedAdmin.js';
 import { InMemoryEventBus } from './realtime/eventBus.js';
 import { attachWebSocketServer } from './realtime/wsServer.js';
-import { ensureDemoMatch } from './services/matchService.js';
+import { ensureDemoMatch, type AdvanceBallHooks } from './services/matchService.js';
+import {
+  getLeaderboard,
+  scoreOverPredictionsTx,
+} from './services/predictionService.js';
 import { createMatchSimulator } from './services/simulator.js';
 
 async function main(): Promise<void> {
@@ -35,12 +39,32 @@ async function main(): Promise<void> {
 
   const eventBus = new InMemoryEventBus();
 
+  const matchHooks: AdvanceBallHooks = {
+    onOverCompleted: async (conn, ctx) => {
+      const scored = await scoreOverPredictionsTx(conn, ctx);
+      if (scored.scoredCount > 0) {
+        console.log(
+          `[predictions] Scored ${scored.scoredCount} predictions for ${ctx.matchId} inn ${ctx.innings} over ${ctx.overNumber} (${scored.actualRuns} runs -> ${scored.actualBucket})`
+        );
+      }
+    },
+    onOverCommitted: async (ctx) => {
+      const leaderboard = await getLeaderboard(pool, ctx.matchId);
+      await eventBus.publish(ctx.matchId, {
+        type: 'leaderboard',
+        matchId: ctx.matchId,
+        leaderboard,
+      });
+    },
+  };
+
   let getOnlineCount = (_matchId: string) => 0;
   const app = createApp({
     pool,
     config,
     eventBus,
     getOnlineCount: (matchId) => getOnlineCount(matchId),
+    matchHooks,
   });
 
   const server = http.createServer(app);
@@ -57,6 +81,7 @@ async function main(): Promise<void> {
         eventBus,
         matchId: config.demoMatchId,
         intervalMs: config.demoBallIntervalMs,
+        hooks: matchHooks,
       })
     : null;
 

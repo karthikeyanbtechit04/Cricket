@@ -7,6 +7,7 @@ import { InMemoryEventBus, type EventBus } from './realtime/eventBus.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createHealthRouter } from './routes/health.js';
 import { createMatchesRouter } from './routes/matches.js';
+import { createPredictionsRouter } from './routes/predictions.js';
 import type { AdvanceBallHooks } from './services/matchService.js';
 
 export interface AppDependencies {
@@ -42,6 +43,7 @@ export function createApp({
       hooks: matchHooks,
     })
   );
+  app.use('/api/matches', createPredictionsRouter(pool, config));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found' });
