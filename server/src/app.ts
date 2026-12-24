@@ -1,8 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import type { Pool } from 'mysql2/promise';
 import { createLlmClient, type LlmClient } from './ai/llmClient.js';
-import type { AppConfig } from './config.js';
+import { REPO_ROOT, type AppConfig } from './config.js';
 import { errorHandler } from './middleware/errors.js';
 import { InMemoryEventBus, type EventBus } from './realtime/eventBus.js';
 import { createAskRouter } from './routes/ask.js';
@@ -67,6 +69,19 @@ export function createApp({
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API route not found' });
   });
+
+  // Serve built React SPA from the same Express server & URL
+  const clientDistDir = path.join(REPO_ROOT, 'client', 'dist');
+  if (fs.existsSync(clientDistDir)) {
+    app.use(express.static(clientDistDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/ws')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(clientDistDir, 'index.html'));
+    });
+  }
 
   app.use(errorHandler);
 
