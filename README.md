@@ -114,3 +114,4 @@ Steps:
 > - **Render / Koyeb sleep limits**: Free web services spin down after ~15 minutes of inactivity. The next request takes **30–60 s cold start**, which pauses the in-process `"demo"` simulator and drops active WebSocket connections until it wakes up. (Once awake, clients automatically reconnect and catch up via `?since=<seq>`.)
 > - **Database connection limits**: Free hosted MySQL tiers often cap simultaneous connections (~5–25). Keep `DB_CONNECTION_LIMIT=5` or `10` on free plans.
 > - **LLM free quotas**: Gemini/Groq free tiers rate-limit requests per minute. Krikbuzz Live never blocks the ball feed if rate-limited — it uses deterministic template commentary, local moderation fallback, and keyword intent fallback automatically.
+# Cricket
