@@ -1,33 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   Bell,
   LogOut,
-  MessageSquare,
-  Play,
   Radio,
-  Sparkles,
-  Trophy,
   UserCircle,
   WifiOff,
 } from 'lucide-react';
 import { api } from './api';
-import { AskPanel } from './components/AskPanel';
 import { AuthModal } from './components/AuthModal';
-import { BallFeed } from './components/BallFeed';
 import { ChatPanel } from './components/ChatPanel';
+import { FanScoreCreator } from './components/FanScoreCreator';
 import { LiveMatchesStrip } from './components/LiveMatchesStrip';
 import { MatchDetailsModal } from './components/MatchDetailsModal';
-import { PredictionPanel } from './components/PredictionPanel';
-import { Scoreboard } from './components/Scoreboard';
 import { useMatchSocket } from './hooks/useMatchSocket';
-import type { AuthUser, ExternalLiveMatch, InningsSummaryDTO } from './types';
+import type { AuthUser, ExternalLiveMatch } from './types';
 
 const MATCH_ID = 'demo';
 const TOKEN_KEY = 'krikbuzz_auth_token_v1';
 
-type PageView = 'live' | 'arena';
-type MobileTab = 'feed' | 'predict' | 'chat' | 'ask';
+type PageView = 'live' | 'chat';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -45,21 +36,12 @@ export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const [tab, setTab] = useState<MobileTab>('feed');
-  const [simBusy, setSimBusy] = useState(false);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
-  const [fetchedSummary, setFetchedSummary] = useState<InningsSummaryDTO | null>(null);
   const [selectedLiveMatch, setSelectedLiveMatch] = useState<ExternalLiveMatch | null>(null);
 
-  const {
-    match,
-    balls,
-    onlineCount,
-    connectionState,
-    latestChat,
-    liveLeaderboard,
-    latestSummary,
-  } = useMatchSocket(MATCH_ID);
+  const chatSenderRef = useRef<((text: string) => Promise<void>) | null>(null);
+
+  const { onlineCount, connectionState, latestChat } = useMatchSocket(MATCH_ID);
 
   useEffect(() => {
     if (!token) {
@@ -76,22 +58,6 @@ export function App() {
       });
   }, [token]);
 
-  useEffect(() => {
-    setFetchedSummary(null);
-    api
-      .summaries(MATCH_ID)
-      .then((res) => {
-        if (res.summaries.length > 0) {
-          setFetchedSummary(res.summaries[res.summaries.length - 1]);
-        } else {
-          setFetchedSummary(null);
-        }
-      })
-      .catch(() => {
-        setFetchedSummary(null);
-      });
-  }, [match?.currentLoopId, match?.currentInnings]);
-
   const handleAuth = (newToken: string, newUser: AuthUser) => {
     localStorage.setItem(TOKEN_KEY, newToken);
     setToken(newToken);
@@ -104,13 +70,13 @@ export function App() {
     setUser(null);
   };
 
-  const handleAdminSimulate = async (count: number) => {
-    if (!token) return;
-    setSimBusy(true);
-    try {
-      await api.simulate(MATCH_ID, token, count);
-    } finally {
-      setSimBusy(false);
+  const handleShareScoreToChat = async (text: string) => {
+    if (!token || !user) {
+      setAuthOpen(true);
+      return;
+    }
+    if (chatSenderRef.current) {
+      await chatSenderRef.current(text);
     }
   };
 
@@ -143,8 +109,6 @@ export function App() {
     }
   };
 
-  const activeSummary = latestSummary ?? fetchedSummary;
-
   const statusPill =
     connectionState === 'live' ? (
       <span className="inline-flex items-center gap-1 rounded-full bg-turf-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-turf-400 border border-turf-500/30">
@@ -167,7 +131,7 @@ export function App() {
     );
 
   return (
-    <div className="min-h-screen text-slate-100 pb-20 lg:pb-10">
+    <div className="min-h-screen text-slate-100 pb-6">
       {/* Top Header */}
       <header className="sticky top-0 z-30 border-b border-pitch-700/70 bg-pitch-950/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
@@ -182,7 +146,7 @@ export function App() {
               <div className="hidden sm:block truncate text-[11px] text-slate-400">
                 {view === 'live'
                   ? 'Real-time live scores & future matches'
-                  : 'Fan predictions, chat & Ask AI arena'}
+                  : 'Fun fan chat, emojis, bell alerts & own score creator'}
               </div>
             </div>
           </div>
@@ -202,14 +166,14 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setView('arena')}
+              onClick={() => setView('chat')}
               className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                view === 'arena'
+                view === 'chat'
                   ? 'bg-amber-400 text-pitch-950'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              Fan Arena
+              Fan Chat
             </button>
           </div>
 
@@ -273,115 +237,30 @@ export function App() {
           </div>
         )}
 
-        {/* Default View: 100% REAL API Live & Future Matches ONLY */}
         {view === 'live' ? (
           <LiveMatchesStrip onSelectMatch={setSelectedLiveMatch} />
         ) : (
-          /* Secondary View: Hackathon Demo WS / Predictions / Chat / Ask AI */
-          <>
-            {user?.role === 'admin' && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">
-                <span className="text-xs font-semibold text-amber-300">
-                  Admin Simulator Controls
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() => void handleAdminSimulate(1)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-bold text-pitch-950 hover:bg-amber-300 disabled:opacity-50"
-                  >
-                    <Play className="h-3 w-3" aria-hidden="true" /> +1 Ball
-                  </button>
-                  <button
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() => void handleAdminSimulate(6)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-pitch-900 px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-pitch-800 disabled:opacity-50"
-                  >
-                    +6 Balls
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              <div className="lg:col-span-7 space-y-4">
-                <Scoreboard
-                  match={match}
-                  balls={balls}
-                  onlineCount={onlineCount}
-                  summary={activeSummary}
-                />
-
-                <div className={tab === 'feed' ? 'block' : 'hidden lg:block'}>
-                  <BallFeed balls={balls} currentLoopId={match?.currentLoopId} />
-                </div>
-
-                <div className={tab === 'ask' ? 'block lg:block' : 'hidden lg:block'}>
-                  <AskPanel matchId={MATCH_ID} />
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 space-y-4">
-                <div className={tab === 'predict' ? 'block' : 'hidden lg:block'}>
-                  <PredictionPanel
-                    match={match}
-                    token={token}
-                    user={user}
-                    liveLeaderboard={liveLeaderboard}
-                    onRequireLogin={() => setAuthOpen(true)}
-                  />
-                </div>
-
-                <div className={tab === 'chat' ? 'block' : 'hidden lg:block'}>
-                  <ChatPanel
-                    matchId={MATCH_ID}
-                    token={token}
-                    user={user}
-                    latestChat={latestChat}
-                    onRequireLogin={() => setAuthOpen(true)}
-                  />
-                </div>
-              </div>
+          /* Dedicated Full-Page Fun Fan Chat + Fan Custom Ball & Score Creator */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-8">
+              <ChatPanel
+                matchId={MATCH_ID}
+                token={token}
+                user={user}
+                latestChat={latestChat}
+                onlineCount={onlineCount}
+                fullPage
+                externalMessageRef={chatSenderRef}
+                onRequireLogin={() => setAuthOpen(true)}
+              />
             </div>
-          </>
+
+            <div className="lg:col-span-4">
+              <FanScoreCreator onShareToChat={handleShareScoreToChat} />
+            </div>
+          </div>
         )}
       </main>
-
-      {/* Mobile Bottom Tab Bar (shown in Fan Arena view) */}
-      {view === 'arena' && (
-        <nav
-          aria-label="Match sections"
-          className="fixed bottom-0 inset-x-0 z-30 border-t border-pitch-800 bg-pitch-950/95 backdrop-blur-md lg:hidden"
-        >
-          <div className="grid grid-cols-4 h-16">
-            {(
-              [
-                { id: 'feed', label: 'Feed', Icon: Activity },
-                { id: 'predict', label: 'Predict', Icon: Trophy },
-                { id: 'chat', label: 'Chat', Icon: MessageSquare },
-                { id: 'ask', label: 'Ask AI', Icon: Sparkles },
-              ] as const
-            ).map(({ id, label, Icon }) => {
-              const active = tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setTab(id)}
-                  className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
-                    active ? 'text-turf-400' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuth={handleAuth} />
       <MatchDetailsModal
